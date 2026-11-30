@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Гулсезым, жаным, прости меня</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-page: #07090d;
+      --bg-term: #0d1117;
+      --bg-chrome: #141922;
+      --border-term: #232a36;
+      --text-main: #e6edf3;
+      --text-dim: #7d8590;
+      --prompt-user: #3dd68c;
+      --prompt-path: #79c0ff;
+      --cursor-color: #ff758f;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background-color: var(--bg-page);
+      background-image:
+        radial-gradient(ellipse 80% 50% at 50% 0%, rgba(255, 92, 138, 0.06), transparent 65%),
+        radial-gradient(ellipse 60% 45% at 50% 100%, rgba(61, 214, 140, 0.04), transparent 70%);
+      color: var(--text-main);
+      font-family: var(--mono);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(10px, 2.5vw, 28px);
+    }
+
+    .terminal-shell {
+      width: 100%;
+      max-width: 860px;
+      background: var(--bg-term);
+      border: 1px solid var(--border-term);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow:
+        0 24px 64px rgba(0, 0, 0, 0.65),
+        0 0 0 1px rgba(255, 255, 255, 0.03) inset;
+    }
+
+    .terminal-chrome {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--bg-chrome);
+      border-bottom: 1px solid var(--border-term);
+      user-select: none;
+      gap: 12px;
+    }
+
+    .chrome-dots {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+
+    .dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .dot--red { background: #ff5f56; }
+    .dot--yellow { background: #ffbd2e; }
+    .dot--green { background: #27c93f; }
+
+    .chrome-title {
+      font-size: 12px;
+      color: var(--text-dim);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      letter-spacing: 0.02em;
+    }
+
+    .chrome-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .replay-btn {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-dim);
+      background: transparent;
+      border: 1px solid var(--border-term);
+      border-radius: 6px;
+      padding: 4px 9px;
+      cursor: pointer;
+      transition: color 160ms ease, border-color 160ms ease, background-color 160ms ease;
+    }
+
+    .replay-btn:hover,
+    .replay-btn:focus-visible {
+      color: var(--text-main);
+      border-color: #3d4654;
+      background: rgba(255, 255, 255, 0.04);
+      outline: none;
+    }
+
+    .terminal-body {
+      position: relative;
+      padding: clamp(14px, 2.8vw, 26px) clamp(12px, 2.8vw, 24px);
+      min-height: 440px;
+      overflow-x: hidden;
+    }
+
+    /* Subtle CRT scanline sheen */
+    .terminal-body::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.012) 0px,
+        rgba(255, 255, 255, 0.012) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+    }
+
+    .cmd-line {
+      font-size: clamp(11px, 2.2vw, 13.5px);
+      line-height: 1.5;
+      margin: 0 0 10px 0;
+      white-space: pre-wrap;
+      overflow-wrap: break-word;
+      word-break: normal;
+      text-align: left;
+    }
+
+    .cmd-line--second {
+      margin-top: 14px;
+      margin-bottom: 8px;
+    }
+
+    .prompt-user { color: var(--prompt-user); font-weight: 600; }
+    .prompt-sep { color: var(--text-dim); }
+    .prompt-path { color: var(--prompt-path); font-weight: 600; }
+    .prompt-cmd { color: var(--text-main); }
+
+    .cursor {
+      display: inline-block;
+      width: 0.6em;
+      height: 1.1em;
+      vertical-align: -0.18em;
+      background: var(--cursor-color);
+      animation: blink 1s steps(1, end) infinite;
+    }
+
+    @keyframes blink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+
+    .ascii-stage {
+      margin: 0;
+      padding: 0;
+      font-family: var(--mono);
+      line-height: 1.03;
+      letter-spacing: 0;
+      white-space: pre;
+      font-variant-ligatures: none;
+      text-align: center;
+      user-select: text;
+    }
+
+    .ascii-stage--bouquet {
+      line-height: 1.18;
+      margin-top: 4px;
+    }
+
+    .toilet-gap {
+      display: block;
+      height: 0.45em;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    #measure-probe {
+      position: absolute;
+      visibility: hidden;
+      pointer-events: none;
+      white-space: pre;
+      font-family: var(--mono);
+      font-size: 100px;
+      line-height: 1;
+      letter-spacing: 0;
+      font-variant-ligatures: none;
+    }
+  </style>
+</head>
+<body>
+  <main class="terminal-shell" aria-label="Терминал для Гулсезым">
+    <header class="terminal-chrome">
+      <div class="chrome-dots" aria-hidden="true">
+        <span class="dot dot--red"></span>
+        <span class="dot dot--yellow"></span>
+        <span class="dot dot--green"></span>
+      </div>
+      <div class="chrome-title">neversafety@heart: ~/for-gulsezym — bash</div>
+      <div class="chrome-actions">
+        <button type="button" class="replay-btn" id="replayBtn" title="Запустить заново">↻ replay</button>
+      </div>
+    </header>
+
+    <section class="terminal-body" id="terminalBody">
+      <span id="measure-probe" aria-hidden="true">████████████████████████████████████████████████████████</span>
+
+      <p class="cmd-line" id="cmd1Wrap"><span class="prompt-user">neversafety@heart</span><span class="prompt-sep">:</span><span class="prompt-path">~</span><span class="prompt-sep">$ </span><span class="prompt-cmd" id="cmd1Text"></span><span class="cursor" id="cursor1"></span></p>
+
+      <pre class="ascii-stage" id="toiletOut" aria-label="Гулсезым жаным прости меня"></pre>
+
+      <p class="cmd-line cmd-line--second hidden" id="cmd2Wrap"><span class="prompt-user">neversafety@heart</span><span class="prompt-sep">:</span><span class="prompt-path">~</span><span class="prompt-sep">$ </span><span class="prompt-cmd" id="cmd2Text"></span><span class="cursor" id="cursor2"></span></p>
+
+      <pre class="ascii-stage ascii-stage--bouquet hidden" id="bouquetOut" aria-label="Анимированный букет цветов"></pre>
+
+      <p class="cmd-line cmd-line--second hidden" id="cmd3Wrap"><span class="prompt-user">neversafety@heart</span><span class="prompt-sep">:</span><span class="prompt-path">~</span><span class="prompt-sep">$ </span><span class="cursor" id="cursor3"></span></p>
+    </section>
+  </main>
+
+  <script>
+    const TOILET_BLOCKS = [[" ██████", " █", " █      █░  █  █████   ▓██▒   ███   ▒███▒  █    █ █░  ░█", " █      ▓▒ ▒▓  █   █  ▓█  ▓  ▓▓ ▒█  █░ ▒█  █    █ ██  ██", " █      ▒█ █▒  █   █  █░     █   █     ▒█  █    █ ██░░██", " █       █ █   █   █  █      █████   ███░  ███▒ █ █▒██▒█", " █       █▓▓   █   █  █░     █         ▒█  █ ▒█ █ █ ██ █", " █       ▓█▒  ▒█   █  ▓█  ▓  ▓▓  █  ▓  ▒█  █ ▒█ █ █    █", " █       ▒█   █▒   █   ▓██▒   ███▒  ▒███▒  ███▒ █ █    █", "         ▒█", "         █▒", "        ██"], ["▒█ █ █▒ ░███░  █   █  █    █ █░  ░█", " █▒█▒█  █▒ ▒█  █   █  █    █ ██  ██", " ▒███▒      █  █   █  █    █ ██░░██", " ▓███▓  ▒████  █████  ███▒ █ █▒██▒█", " █▒█▒█  █▒  █  █   █  █ ▒█ █ █ ██ █", "▒█ █ █▒ █░ ▓█  █   █  █ ▒█ █ █    █", "▓▒ █ ▒▓ ▒██▒█  █   █  ███▒ █ █    █"], [" █████  █▓██    ███    ▓██▒  █████  █  ▒█", " █   █  █▓ ▓█  █▓ ▓█  ▓█  ▓    █    █  ██", " █   █  █   █  █   █  █░       █    █ ▒██", " █   █  █   █  █   █  █        █    █ █░█", " █   █  █   █  █   █  █░       █    █▒▓ █", " █   █  █▓ ▓█  █▓ ▓█  ▓█  ▓    █    ██  █", " █   █  █▓██    ███    ▓██▒    █    █▒  █", "        █", "        █", "        █"], [" █░  ░█  ███   █   █  ▒████", " ██  ██ ▓▓ ▒█  █   █  █▒  █", " ██░░██ █   █  █   █  █▒  █", " █▒██▒█ █████  █████  ▒████", " █ ██ █ █      █   █   █  █", " █    █ ▓▓  █  █   █  ▒█  █", " █    █  ███▒  █   █  █▒  █"]];
+
+    // 56 columns wide, 24 rows tall (plus 1 floating sparkle row at top = 25 rows)
+    const BOUQUET_BASE = [
+      "                                                        ",
+      "                    .---.     .---.                     ",
+      "                   / .-. \\   / .-. \\                    ",
+      "            .---. ( ( @ ) ) ( ( @ ) ) .---.             ",
+      "           / .-. \\ \\ `-' /   \\ `-' / / .-. \\            ",
+      "          ( ( @ ) ) `---' .-. `---' ( ( @ ) )           ",
+      "           \\ `-' /  .--. / . \\ .--.  \\ `-' /            ",
+      "       .---.`---'  ( (  ( ( @ ) )  ) ) `---'.---.       ",
+      "      / .-. \\  .---.`--' \\ `-' / `--'.---.  / .-. \\      ",
+      "     ( ( @ ) )/ .-. \\ .-. `---' .-. / .-. \\( ( @ ) )     ",
+      "      \\ `-' /( ( @ ) ) @ ) .-. ( @ ( ( @ ) )\\ `-' /      ",
+      "       `---'  \\ `-' / `-' ( @ ) `-'  \\ `-' /  `---'       ",
+      "       `~._    `---'   \\   `-'   /    `---'    _.~`      ",
+      "          \\  \\   \\      \\   |   /      /   /  /         ",
+      "           \\  \\   \\      \\  |  /      /   /  /          ",
+      "            \\__\\___\\______\\_|_/______/___/__/           ",
+      "             \\     `---.._ .-. _..---'     /            ",
+      "              \\         ( ( * ) )         /             ",
+      "               \\     .---' `-' `---.     /              ",
+      "                \\   /   /   |   \\   \\   /               ",
+      "                 \\ /   /    |    \\   \\ /                ",
+      "                  \\___/_____|_____\\___/                 ",
+      "                      \\     |     /                     ",
+      "                       \\    |    /                      ",
+      "                        \\___|___/                       "
+    ];
+
+    const GRID_COLS = 56;
+    const GRID_ROWS = BOUQUET_BASE.length;
+
+    // Romantic ANSI-256 rainbow palette for toilet --gay
+    const GAY_PALETTE = [
+      "#ff5c8a", "#ff758f", "#ff9e7d", "#ffd166",
+      "#80ed99", "#64dfdf", "#72b5ff", "#ff85a1"
+    ];
+
+    const ROSE_PALETTE = {
+      crimson: "#ff3366",
+      coral:   "#ff6b8b",
+      blush:   "#ffa6b8",
+      gold:    "#ffd166",
+      leaf:    "#3dd68c",
+      stem:    "#22a06b",
+      wrap:    "#e9c46a",
+      wrapDim: "#c9a252",
+      ribbon:  "#ff4d6d",
+      sparkle1:"#ffd166",
+      sparkle2:"#ff85a1",
+      sparkle3:"#72efdd"
+    };
+
+    const terminalBody = document.getElementById("terminalBody");
+    const measureProbe = document.getElementById("measure-probe");
+    const toiletOut = document.getElementById("toiletOut");
+    const bouquetOut = document.getElementById("bouquetOut");
+    const cmd1Text = document.getElementById("cmd1Text");
+    const cursor1 = document.getElementById("cursor1");
+    const cmd2Wrap = document.getElementById("cmd2Wrap");
+    const cmd2Text = document.getElementById("cmd2Text");
+    const cursor2 = document.getElementById("cursor2");
+    const cmd3Wrap = document.getElementById("cmd3Wrap");
+    const replayBtn = document.getElementById("replayBtn");
+
+    function fitTerminalFont() {
+      const style = getComputedStyle(terminalBody);
+      const padLeft = parseFloat(style.paddingLeft) || 0;
+      const padRight = parseFloat(style.paddingRight) || 0;
+      const avail = Math.max(220, terminalBody.clientWidth - padLeft - padRight - 4);
+      const probeWidth = measureProbe.getBoundingClientRect().width;
+      if (!probeWidth) return;
+      // probe has 56 chars at 100px
+      const exactSize = (avail / probeWidth) * 100;
+      const clamped = Math.max(5.2, Math.min(13.8, exactSize));
+      toiletOut.style.fontSize = clamped.toFixed(2) + "px";
+      bouquetOut.style.fontSize = Math.min(14.2, clamped * 1.04).toFixed(2) + "px";
+    }
+
+    new ResizeObserver(fitTerminalFont).observe(terminalBody);
+    window.addEventListener("resize", fitTerminalFont);
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(fitTerminalFont);
+    }
+    fitTerminalFont();
+
+    function escapeHtml(ch) {
+      if (ch === "&") return "&amp;";
+      if (ch === "<") return "&lt;";
+      if (ch === ">") return "&gt;";
+      return ch;
+    }
+
+    function padCenter(line, targetWidth) {
+      if (line.length >= targetWidth) return line;
+      const total = targetWidth - line.length;
+      const left = Math.floor(total / 2);
+      const right = total - left;
+      return " ".repeat(left) + line + " ".repeat(right);
+    }
+
+    // Center each toilet word block to 56 cols so the phrase reads symmetrically inside the terminal
+    const CENTERED_WORDS = TOILET_BLOCKS.map((wordLines) => {
+      const wMax = Math.max(...wordLines.map((l) => l.length));
+      const leftPad = Math.max(0, Math.floor((GRID_COLS - wMax) / 2));
+      return wordLines.map((l) => (" ".repeat(leftPad) + l).padEnd(GRID_COLS, " "));
+    });
+
+    function colorToiletLine(line, globalRowIdx, phaseOffset = 0) {
+      let html = "";
+      let i = 0;
+      while (i < line.length) {
+        const ch = line[i];
+        if (ch === " ") {
+          let j = i;
+          while (j < line.length && line[j] === " ") j++;
+          html += line.slice(i, j);
+          i = j;
+          continue;
+        }
+        const idx = Math.floor((i * 0.22 + globalRowIdx * 0.65 + phaseOffset) % GAY_PALETTE.length);
+        const color = GAY_PALETTE[(idx + GAY_PALETTE.length) % GAY_PALETTE.length];
+        html += `<span style="color:${color}">${escapeHtml(ch)}</span>`;
+        i++;
+      }
+      return html;
+    }
+
+    // Determine ANSI color for each cell of the bouquet grid
+    function getBouquetCellColor(row, col, ch, tick) {
+      if (ch === " ") return null;
+      // Floating sparkles/petals
+      if (ch === "✦" || ch === "✧" || ch === "·") {
+        const palette = [ROSE_PALETTE.sparkle1, ROSE_PALETTE.sparkle2, ROSE_PALETTE.sparkle3];
+        return palette[(row + col + tick) % palette.length];
+      }
+      if (ch === "♥") {
+        return tick % 4 < 2 ? "#ff2a5f" : "#ff758f";
+      }
+      // Rose centers
+      if (ch === "@") {
+        return (tick + row + col) % 6 === 0 ? ROSE_PALETTE.gold : ROSE_PALETTE.crimson;
+      }
+      // Ribbon bow flower
+      if (row === 17 && col >= 22 && col <= 32) {
+        return ch === "*" ? ROSE_PALETTE.gold : ROSE_PALETTE.ribbon;
+      }
+      if (row === 16 && col >= 19 && col <= 35 && "`-. _'".includes(ch)) {
+        return ROSE_PALETTE.ribbon;
+      }
+      if (row === 18 && col >= 19 && col <= 35 && ".-'`".includes(ch)) {
+        return ROSE_PALETTE.ribbon;
+      }
+      // Leaves / foliage row 12
+      if (row === 12 && (col <= 14 || col >= 41)) {
+        return ROSE_PALETTE.leaf;
+      }
+      // Lower stems (rows 12..14 inner, and rows 19..24 inner stems)
+      if (row >= 12 && row <= 14) {
+        return ch === "|" ? ROSE_PALETTE.leaf : ROSE_PALETTE.stem;
+      }
+      if (row >= 15 && row <= 24) {
+        // Outer wrap cone edges vs inner stems
+        const leftEdge = row - 3;   // approx cone left wall
+        const rightEdge = 56 - leftEdge;
+        if (row === 15) return ROSE_PALETTE.wrap;
+        if (row >= 19 && row <= 21 && (ch === "/" || ch === "\\" || ch === "_") && (col < 22 || col > 33)) {
+          return ROSE_PALETTE.wrap;
+        }
+        if (col <= 17 || col >= 38 || (row >= 22 && (ch === "\\" || ch === "/"))) {
+          return ROSE_PALETTE.wrap;
+        }
+        if (row === 24 && ch === "_") return ROSE_PALETTE.wrapDim;
+        return ROSE_PALETTE.stem;
+      }
+      // Flower petals rows 1..11
+      if (row <= 4) return ROSE_PALETTE.crimson;
+      if (row <= 7) return col < 20 || col > 35 ? ROSE_PALETTE.coral : ROSE_PALETTE.blush;
+      return col >= 22 && col <= 33 ? ROSE_PALETTE.crimson : ROSE_PALETTE.coral;
+    }
+
+    // Sparkle anchor positions around the bouquet (row, col, glyphs)
+    const SPARKLES = [
+      { r: 0, c: 12, g: ["✦", "✧", "·", " "] },
+      { r: 0, c: 28, g: ["♥", " ", "♥", " "] },
+      { r: 0, c: 43, g: ["✧", "✦", " ", "·"] },
+      { r: 2, c: 5,  g: ["·", "✦", "✧", " "] },
+      { r: 3, c: 51, g: ["✧", " ", "✦", "·"] },
+      { r: 6, c: 2,  g: ["✦", "·", " ", "✧"] },
+      { r: 6, c: 53, g: ["·", "✧", "✦", " "] },
+      { r: 11, c: 3, g: ["✧", " ", "·", "✦"] },
+      { r: 11, c: 52,g: [" ", "✦", "✧", "·"] },
+      { r: 15, c: 6, g: ["·", " ", "✦", " "] },
+      { r: 16, c: 49,g: ["✦", " ", "·", " "] },
+      { r: 20, c: 10,g: ["✧", "·", " ", " "] },
+      { r: 21, c: 45,g: [" ", "·", "✧", " "] }
+    ];
+
+    function buildBouquetFrame(visibleFromRow, bloomStage, tick, swayShift) {
+      // Create mutable char grid
+      const grid = BOUQUET_BASE.map((line) => line.padEnd(GRID_COLS, " ").slice(0, GRID_COLS).split(""));
+
+      // Gentle terminal breeze sway on upper flower rows (rows 1..10)
+      if (swayShift !== 0) {
+        for (let r = 1; r <= 10; r++) {
+          const rowArr = grid[r];
+          const shifted = new Array(GRID_COLS).fill(" ");
+          for (let c = 0; c < GRID_COLS; c++) {
+            const nc = c + swayShift;
+            if (nc >= 0 && nc < GRID_COLS) shifted[nc] = rowArr[c];
+          }
+          grid[r] = shifted;
+        }
+      }
+
+      // Apply bloom animation during intro (bloomStage: 0 = buds, 1 = opening, 2 = full)
+      if (bloomStage < 2) {
+        for (let r = 1; r <= 11; r++) {
+          for (let c = 0; c < GRID_COLS; c++) {
+            const ch = grid[r][c];
+            if (ch === " ") continue;
+            if (bloomStage === 0) {
+              grid[r][c] = ch === "@" ? "o" : (r >= 9 ? ch : " ");
+            } else if (bloomStage === 1) {
+              if (r <= 4 && ch !== "@" && ch !== ".") grid[r][c] = " ";
+              if (ch === "@") grid[r][c] = "*";
+            }
+          }
+        }
+      }
+
+      // Pulse flower centers slightly when alive
+      if (bloomStage === 2 && tick % 8 === 3) {
+        for (let r = 1; r <= 11; r++) {
+          for (let c = 0; c < GRID_COLS; c++) {
+            if (grid[r][c] === "@" && (r + c) % 2 === 0) {
+              grid[r][c] = "*";
+            }
+          }
+        }
+      }
+
+      // Add twinkling terminal sparkles once fully bloomed
+      if (bloomStage === 2) {
+        for (let i = 0; i < SPARKLES.length; i++) {
+          const sp = SPARKLES[i];
+          const glyph = sp.g[(Math.floor(tick / 2) + i) % sp.g.length];
+          if (grid[sp.r][sp.c] === " " && glyph !== " ") {
+            grid[sp.r][sp.c] = glyph;
+          }
+        }
+      }
+
+      // Render lines from visibleFromRow downward (growing up from bottom)
+      const outLines = [];
+      for (let r = 0; r < GRID_ROWS; r++) {
+        if (r < visibleFromRow) {
+          outLines.push(" ".repeat(GRID_COLS));
+          continue;
+        }
+        let lineHtml = "";
+        for (let c = 0; c < GRID_COLS; c++) {
+          const ch = grid[r][c];
+          if (ch === " ") {
+            lineHtml += " ";
+          } else {
+            const col = getBouquetCellColor(r, c, ch, tick);
+            lineHtml += `<span style="color:${col}">${escapeHtml(ch)}</span>`;
+          }
+        }
+        outLines.push(lineHtml);
+      }
+      return outLines.join("\n");
+    }
+
+    let runToken = 0;
+    let liveTimer = null;
+
+    function sleep(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    async function typeText(el, text, token, speed = 38) {
+      el.textContent = "";
+      for (let i = 0; i < text.length; i++) {
+        if (token !== runToken) return false;
+        el.textContent += text[i];
+        const jitter = speed + Math.random() * 28;
+        await sleep(jitter);
+      }
+      return token === runToken;
+    }
+
+    async function runSequence() {
+      runToken++;
+      const token = runToken;
+      if (liveTimer) {
+        clearInterval(liveTimer);
+        liveTimer = null;
+      }
+
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      // Reset UI
+      cmd1Text.textContent = "";
+      cursor1.classList.remove("hidden");
+      toiletOut.innerHTML = "";
+      cmd2Wrap.classList.add("hidden");
+      cmd2Text.textContent = "";
+      cursor2.classList.remove("hidden");
+      bouquetOut.classList.add("hidden");
+      bouquetOut.innerHTML = "";
+      cmd3Wrap.classList.add("hidden");
+
+      const cmd1 = 'toilet -f bigmono9 --gay "Гулсезым жаным прости меня"';
+      const cmd2 = './bouquet.sh --for "Гулсезым" --animate';
+
+      if (reduceMotion) {
+        cmd1Text.textContent = cmd1;
+        cursor1.classList.add("hidden");
+        let gRow = 0;
+        toiletOut.innerHTML = CENTERED_WORDS.map((word) => {
+          const html = word.map((l) => colorToiletLine(l, gRow++)).join("\n");
+          return html;
+        }).join('\n<span class="toilet-gap"></span>');
+        cmd2Wrap.classList.remove("hidden");
+        cmd2Text.textContent = cmd2;
+        cursor2.classList.add("hidden");
+        bouquetOut.classList.remove("hidden");
+        bouquetOut.innerHTML = buildBouquetFrame(0, 2, 0, 0);
+        cmd3Wrap.classList.remove("hidden");
+        fitTerminalFont();
+        return;
+      }
+
+      // 1. Type toilet command
+      await sleep(320);
+      if (!(await typeText(cmd1Text, cmd1, token, 32))) return;
+      await sleep(260);
+      if (token !== runToken) return;
+      cursor1.classList.add("hidden");
+
+      // 2. Build huge toilet text line by line
+      const renderedRows = [];
+      let globalRow = 0;
+      for (let wIdx = 0; wIdx < CENTERED_WORDS.length; wIdx++) {
+        const word = CENTERED_WORDS[wIdx];
+        for (let r = 0; r < word.length; r++) {
+          if (token !== runToken) return;
+          renderedRows.push(colorToiletLine(word[r], globalRow++));
+          toiletOut.innerHTML = renderedRows.join("\n");
+          await sleep(28);
+        }
+        if (wIdx < CENTERED_WORDS.length - 1) {
+          renderedRows.push('<span class="toilet-gap"></span>');
+        }
+      }
+
+      await sleep(320);
+      if (token !== runToken) return;
+
+      // 3. Type bouquet script command
+      cmd2Wrap.classList.remove("hidden");
+      if (!(await typeText(cmd2Text, cmd2, token, 30))) return;
+      await sleep(240);
+      if (token !== runToken) return;
+      cursor2.classList.add("hidden");
+
+      // 4. Grow bouquet from bottom stems up
+      bouquetOut.classList.remove("hidden");
+      for (let fromRow = GRID_ROWS - 1; fromRow >= 8; fromRow--) {
+        if (token !== runToken) return;
+        bouquetOut.innerHTML = buildBouquetFrame(fromRow, 0, 0, 0);
+        await sleep(48);
+      }
+
+      // Buds open
+      bouquetOut.innerHTML = buildBouquetFrame(0, 1, 1, 0);
+      await sleep(240);
+      if (token !== runToken) return;
+
+      // Full bloom
+      bouquetOut.innerHTML = buildBouquetFrame(0, 2, 0, 0);
+      cmd3Wrap.classList.remove("hidden");
+
+      // 5. Continuous living terminal animation (~180ms per tick)
+      let tick = 0;
+      const swayPattern = [0, 0, 0, 1, 1, 0, 0, 0, -1, -1];
+      liveTimer = setInterval(() => {
+        if (token !== runToken) return;
+        tick++;
+        const sway = swayPattern[tick % swayPattern.length];
+        bouquetOut.innerHTML = buildBouquetFrame(0, 2, tick, sway);
+      }, 185);
+    }
+
+    replayBtn.addEventListener("click", runSequence);
+    runSequence();
+  </script>
+</body>
+</html>
